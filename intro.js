@@ -10,7 +10,7 @@ let dejaVue = false;
 try { dejaVue = localStorage.getItem(VU) === 'oui'; } catch { /* stockage bloqué */ }
 
 const STYLE = `
-#intro{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--f);color:var(--t);padding:calc(var(--haut) + 12px) 22px calc(var(--bas)*.7 + 18px);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .5s cubic-bezier(.7,0,.3,1)}
+#intro{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--f);color:var(--t);padding:calc(var(--tete) + 12px) 22px calc(var(--bas)*.7 + 18px);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .5s cubic-bezier(.7,0,.3,1)}
 #intro.sort{transform:translateY(-102%)}
 #intro .barres{flex:none;display:flex;gap:4px;height:4px;position:relative;z-index:3}
 #intro .barres i{flex:1;border-radius:2px;background:color-mix(in srgb,var(--a) 30%,transparent);overflow:hidden}
@@ -31,7 +31,7 @@ const STYLE = `
 #intro .choix-i{flex:none;display:flex;gap:10px}
 #intro .choix-i button{flex:1;min-height:58px;border-radius:29px;padding:0 14px;font-weight:700;font-size:17px;line-height:1.15;background:var(--a);color:var(--f)}
 #intro .choix-i .vide{background:none;color:var(--a);box-shadow:inset 0 0 0 2px var(--a);flex:.7}
-#intro .zone{position:absolute;top:calc(var(--haut) + 64px);bottom:0;z-index:2}
+#intro .zone{position:absolute;top:calc(var(--tete) + 64px);bottom:0;z-index:2}
 #intro .avant{left:0;width:30%}#intro .apres{right:0;width:70%}
 #intro .zone:focus-visible{outline-offset:-6px}
 /* scène « avant, après » */
@@ -156,8 +156,10 @@ const SCENES = [
 ];
 
 /* ---------- Déroulé, comme une story ---------- */
-let intro = null, ici = 0, appui = 0;
-const meta = document.querySelector('meta[name=theme-color]'), couleurAppli = () => getComputedStyle(document.documentElement).getPropertyValue('--fond').trim();
+let intro = null, ici = 0, appui = 0, fondAppli = '';
+/* La page derrière prend la couleur de la scène : l'iPhone s'en sert pour teinter le haut et le bas de l'écran. */
+const racine = document.documentElement.style, meta = document.querySelector('meta[name=theme-color]');
+const teinte = (c) => { racine.setProperty('--fond', c); meta.content = c; };
 const veille = new ResizeObserver((l) => { for (const x of l) x.target.ajuste?.(); });
 function va(n) {
   if (n < 0 || n >= SCENES.length) return;
@@ -165,7 +167,7 @@ function va(n) {
   const s = SCENES[n], film = n > 0 && n < SCENES.length - 1;
   ['--f', '--a', '--b', '--t'].forEach((v, i) => intro.style.setProperty(v, s.p[i]));
   intro.style.setProperty('--d', (s.d || 1) + 's');
-  meta.content = s.p[0];
+  teinte(s.p[0]);
   const barres = h('div', { c: 'barres', 'aria-hidden': 'true' }, n > 0 && SCENES.slice(1).map((_, i) => h('i', { c: i + 1 < n || (i + 1 === n && !film) ? 'fait' : i + 1 === n ? 'joue' : '' }, h('b'))));
   barres.addEventListener('animationend', (e) => { if (e.animationName === 'i-barre') va(n + 1); });
   const passer = h('button', { clic: finit }, 'Passer');
@@ -181,12 +183,13 @@ function touche(sens) { const long = appui && Date.now() - appui > 350; appui = 
 function finit() {
   try { localStorage.setItem(VU, 'oui'); } catch { /* tant pis, elle reviendra */ }
   veille.disconnect();
-  meta.content = couleurAppli();
+  teinte(fondAppli);
   intro.classList.add('sort');
   const fin = intro;
   setTimeout(() => { fin.remove(); if (APERCU) lance(); }, APERCU ? 1400 : 520);
 }
 function lance() {
+  fondAppli = getComputedStyle(document.documentElement).getPropertyValue('--fond').trim();
   intro = h('section', { id: 'intro', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Introduction' });
   intro.addEventListener('pointerdown', () => { appui = Date.now(); intro.classList.add('pause'); });
   for (const x of ['pointerup', 'pointercancel', 'pointerleave']) intro.addEventListener(x, () => intro.classList.remove('pause'));

@@ -13,11 +13,11 @@ const PALETTES = [
   ['#ffb3d1', '#1737e6', '#a80f3b', '#1b1035', '#ffffff'],
   ['#0aa5ad', '#06222b', '#ffffff', '#06222b', '#8fe6ea'],
   ['#5320ab', '#d3f55a', '#ffffff', '#ffffff', '#2f0f68'],
-  ['#ffffff', '#d92a14', '#1737e6', '#111111', '#ffffff'],
+  ['#d42a12', '#ffffff', '#ffd84a', '#ffffff', '#a81c08'],
   ['#0f6e44', '#ffd84a', '#ffffff', '#ffffff', '#0a4229'],
   ['#c9f24e', '#1b1035', '#5f1cc0', '#1b1035', '#c9f24e']
 ];
-const CLAIRS = new Set([2, 3, 5, 6, 8, 10]);
+const PAGE = ['#1737e6', '#ffffff', '#ffffff', '#ffffff', '#1737e6']; /* écrans de liste et de réglages */
 const PLACEMENTS = [[0, 1, .15, 1], [0, .33, .66, 1], [0, 0, 0, 0], [1, .6, .3, 0], [0, 1, 1, 0], [.5, 0, 1, .5]];
 const INTERVALLES = [0, 1, 3, 7, 14, 30, 90]; /* jours avant la prochaine révision, selon la case */
 const ACQUIS = 5;
@@ -229,14 +229,17 @@ function aLaTaille(p, max) {
 }
 /* Un titre est recalculé dès que sa place change. L'iPhone annonce par exemple la hauteur de l'encoche
    juste après l'ouverture : sans ça, le titre garderait son ancienne taille et passerait sur le texte. */
-const veille = new ResizeObserver((liste) => { for (const x of liste) x.target.ajuste?.(); });
+const veille = new ResizeObserver((liste) => { for (const x of liste) x.target.ajuste?.(); deborde(); });
+/* Un écran ne devient défilant que si son contenu ne tient vraiment pas. */
+function deborde() { for (const e of document.querySelectorAll('.affiche,.quiz')) e.classList.toggle('defilant', e.scrollHeight > e.clientHeight + 2); }
 function ajuste() {
   veille.disconnect();
   for (const e of document.querySelectorAll('.titre,.phrase')) if (e.ajuste) { e.ajuste(); veille.observe(e); }
+  deborde();
 }
 
 function affiche(w, { gauche, droite, actions, info, entre }) {
-  const s = el('section', { classe: 'affiche' + (CLAIRS.has(w.th) ? ' clair' : '') + (entre ? ' entre' : ''), style: variables(PALETTES[w.th]) });
+  const s = el('section', { classe: 'affiche' + (entre ? ' entre' : ''), style: variables(PALETTES[w.th]) });
   let dos = false;
   const milieu = el('div', { style: { display: 'contents' } });
   const dessine = () => {
@@ -333,7 +336,7 @@ function vueFin(plusRien) {
     if (e && !e.k) e.p = (e.p || 0) + 1;
     j.place = true; garde(); bouton.disabled = true; bouton.textContent = 'Bien joué !'; annonce('Bien joué !');
   } }, j.place ? 'Bien joué !' : "C'est fait");
-  montre(el('section', { classe: 'affiche clair entre', style: variables(p) },
+  montre(el('section', { classe: 'affiche entre', style: variables(p) },
     titre([[{ t: 'dans', c: 0 }], [{ t: 'la', c: 1 }], [{ t: 'poche', c: 0 }]], 'Dans la poche', 0),
     el('p', { classe: 'def', style: { 'margin-bottom': '12px' } }, `${pluriel(j.appris.length, 'nouveau mot', 'nouveaux mots')} aujourd'hui${n > 1 ? `, et ${n} jours d'affilée` : ''}.`),
     el('ul', { classe: 'liste-jour' }, j.appris.slice(-10).map((m) => el('li', {}, el('button', { clic: () => ouvre(PAR_MOT.get(m)) }, m)))),
@@ -345,7 +348,7 @@ function vueFin(plusRien) {
 }
 function vueTermine() {
   couleurs(PALETTES[3]);
-  montre(el('section', { classe: 'affiche clair', style: variables(PALETTES[3]) },
+  montre(el('section', { classe: 'affiche', style: variables(PALETTES[3]) },
     titre([[{ t: 'tout', c: 0 }], [{ t: 'vu', c: 1 }]], 'Tout vu', 0),
     el('p', { classe: 'def', style: { 'margin-bottom': '14px' } }, "Tu as passé en revue tous les mots des niveaux et des thèmes choisis. Ajoutes-en d'autres dans les réglages."),
     el('div', { classe: 'actions' }, el('button', { classe: 'btn', clic: () => { courante = 'mots'; vueReglages(); } }, 'Ouvrir les réglages'))));
@@ -378,7 +381,7 @@ function vueReviser() {
   const p = PALETTES[2];
   couleurs(p);
   const prochain = appris.length ? Math.min(...appris.map((w) => etat(w).d)) : 0;
-  montre(el('section', { classe: 'affiche clair', style: variables(p) },
+  montre(el('section', { classe: 'affiche', style: variables(p) },
     appris.length ? titre([[{ t: 'à', c: 0 }], [{ t: 'jour', c: 1 }]], 'À jour', 0) : titre([[{ t: 'rien', c: 0 }], [{ t: 'à', c: 1 }], [{ t: 'revoir', c: 0 }]], 'Rien à revoir', 0),
     el('p', { classe: 'def', style: { 'margin-bottom': '14px' } }, appris.length
       ? `Aucun mot à revoir pour l'instant. Prochaine révision ${quand(prochain)}.` : "Ajoute d'abord des mots depuis « Aujourd'hui », ils viendront se faire réviser ici."),
@@ -408,7 +411,7 @@ function session(mots, libre, jeu) {
     arrete();
     if (jeu) return resultatQuiz({ mots, jeu, justes, faits, total, rates });
     const encore = libre ? 0 : aReviser().length, p = PALETTES[2];
-    montre(el('section', { classe: 'affiche clair entre', style: variables(p) },
+    montre(el('section', { classe: 'affiche entre', style: variables(p) },
       titre([[{ t: String(justes), c: 0 }], [{ t: 'sur ' + total, c: 1 }]], `${justes} sur ${total}`, 0),
       el('p', { classe: 'def', style: { 'margin-bottom': '14px' } }, justes === total ? 'Sans faute. Ces mots-là reviendront de plus en plus rarement.' : libre ? 'Entraînement terminé.' : 'Les mots ratés reviendront dès demain, les autres plus tard.'),
       el('div', { classe: 'actions' },
@@ -582,7 +585,7 @@ function vueHisto() {
   relisteMots();
 }
 function vueMots() {
-  couleurs(['#ffffff', '#111111', '#111111', '#111111', '#ffffff']);
+  couleurs(PAGE);
   if (F.onglet === 'histo') return vueHisto();
   const compte = el('p', { classe: 'compte', role: 'status' }), liste = el('div', { id: 'liste' }), defile = el('div', { classe: 'defile' }, liste);
   const guet = new IntersectionObserver((x) => { if (x[0].isIntersecting) ajoute(); }, { root: defile, rootMargin: '600px' });
@@ -799,7 +802,7 @@ function blocNotifs() {
 
 /* ---------- Réglages et progrès ---------- */
 function vueReglages() {
-  couleurs(['#ffffff', '#111111', '#111111', '#111111', '#ffffff']);
+  couleurs(PAGE);
   const miens = enCours(), places = miens.reduce((n, w) => n + (etat(w).p || 0), 0);
   const chiffre = (n, t, bg, fg) => el('div', { style: { '--bg': bg, '--fg': fg } }, el('b', {}, String(n)), el('span', {}, t));
   const message = el('p', { classe: 'message', role: 'status' });
@@ -827,7 +830,7 @@ function vueReglages() {
     el('div', { classe: 'entete' }, el('div', {}, el('h1', { classe: 'gros' }, 'Réglages'), el('button', { classe: 'croix', 'aria-label': 'Fermer les réglages', clic: () => va('mots') }, icone('croix')))),
     el('div', { classe: 'defile' },
       el('div', { classe: 'chiffres' },
-        chiffre(serie(), serie() > 1 ? "jours d'affilée" : "jour d'affilée", '#1737e6', '#ffffff'), chiffre(miens.length, 'mots choisis', '#ffc928', '#1b1035'),
+        chiffre(serie(), serie() > 1 ? "jours d'affilée" : "jour d'affilée", '#2a0b1c', '#ffd0e0'), chiffre(miens.length, 'mots choisis', '#ffc928', '#1b1035'),
         chiffre(miens.filter((w) => etat(w).b >= ACQUIS).length, 'bien acquis', '#ffb3d1', '#1b1035'), chiffre(places, 'placés en vrai', '#ff6a3d', '#2a0b1c')),
       !stockage && el('div', { classe: 'bloc' }, el('p', { classe: 'message' }, "Ce navigateur bloque l'enregistrement : tes progrès seront perdus en fermant la page.")),
       blocNotifs(),
