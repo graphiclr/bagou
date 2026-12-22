@@ -1,5 +1,5 @@
 /* Permet à Bagou de s'ouvrir sans réseau. VERSION est mise à jour par construire.py. */
-const VERSION = '32f8768316';
+const VERSION = 'd414b74671';
 const COQUE = `bagou-${VERSION}`;
 const POLICES = 'bagou-polices';
 const NOTIFS = 'bagou-notifs';

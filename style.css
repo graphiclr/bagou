@@ -129,8 +129,15 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .interrupteur[aria-checked=true] i{background:#1737e6}
 .interrupteur[aria-checked=true] i::after{transform:translateX(26px)}
 .interrupteur:disabled{opacity:.5}
-.plage{display:flex;align-items:center;gap:10px;margin:12px 0;font-weight:700}
-.plage select{height:44px;border:0;border-radius:22px;background:#ececec;padding:0 18px;font-size:16px;font-weight:700;-webkit-appearance:none;appearance:none}
+.bloc h3{margin:16px 0 8px;font-size:16px;font-weight:700}
+.bloc .petit{font-size:14px;color:#555;margin:8px 0 10px}
+.heures button{padding:0 14px}
+.heures button span{margin-left:8px;font-size:18px;line-height:1}
+.heures button:disabled{opacity:1}
+.ajout-heure,.choix-theme{height:44px;border:0;border-radius:22px;background:#ececec;padding:0 16px;font-size:16px;font-weight:700;-webkit-appearance:none;appearance:none}
+.ajout-heure{width:112px}
+.choix-theme{width:100%;margin:8px 0 10px}
+.vers-reglages{min-height:44px;display:flex;align-items:center;gap:6px;font-weight:700;font-size:16px}
 
 /* Accueil */
 .accueil{--choix:var(--a)}

@@ -72,7 +72,7 @@ function couleurs(p) {
 }
 
 /* ---------- Mémoire ---------- */
-const neuf = () => ({ v: 1, pret: false, regl: { niv: [1, 2, 3], th: THEMES.map((_, i) => i), parJour: 5 }, mots: {}, histo: [], jour: null, serie: { n: 0, j: 0 }, quiz: { dix: 0, chrono: 0, survie: 0 }, notif: { actif: false, nb: 3, de: 9, a: 21 } });
+const neuf = () => ({ v: 1, pret: false, regl: { niv: [1, 2, 3], th: THEMES.map((_, i) => i), parJour: 5 }, mots: {}, histo: [], jour: null, serie: { n: 0, j: 0 }, quiz: { dix: 0, chrono: 0, survie: 0 }, notif: { actif: false, heures: ['11:00', '15:00', '19:00'], mots: 'mix', th: '' } });
 function nettoie(x) {
   /* Remet d'aplomb une sauvegarde relue ou collée : on ne garde que ce qui a la bonne forme. */
   const s = neuf(), nb = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -90,7 +90,11 @@ function nettoie(x) {
   if (x.serie && nb(x.serie.n, 0, 1e5) && nb(x.serie.j, 0, 1e6)) s.serie = { n: x.serie.n, j: x.serie.j };
   for (const f of Object.keys(s.quiz)) if (x.quiz && nb(x.quiz[f], 0, 1e5)) s.quiz[f] = Math.floor(x.quiz[f]);
   const o = x.notif;
-  if (o) s.notif = { actif: o.actif === true, nb: [1, 3, 5].includes(o.nb) ? o.nb : 3, de: nb(o.de, 6, 14) ? Math.floor(o.de) : 9, a: nb(o.a, 17, 23) ? Math.floor(o.a) : 21 };
+  if (o) {
+    const h = Array.isArray(o.heures) ? [...new Set(o.heures.filter((x) => /^([01]\d|2[0-3]):(00|30)$/.test(x)))].sort().slice(0, 6)
+      : [1, 3, 5].includes(o.nb) && nb(o.de, 6, 14) && nb(o.a, 17, 23) ? creneaux(o) : []; /* ancien réglage : un nombre et une plage */
+    s.notif = { actif: o.actif === true, heures: h.length ? h : s.notif.heures, mots: ['miens', 'neufs'].includes(o.mots) ? o.mots : 'mix', th: Number.isInteger(o.th) && THEMES[o.th] ? o.th : '' };
+  }
   const j = x.jour;
   if (j && nb(j.j, 0, 1e6) && Array.isArray(j.appris)) {
     s.jour = { j: j.j, appris: j.appris.filter((m) => PAR_MOT.has(m)), cible: nb(j.cible, 1, 500) ? j.cible : 5, cur: PAR_MOT.has(j.cur) ? j.cur : null, defi: PAR_MOT.has(j.defi) ? j.defi : null, place: !!j.place };
@@ -551,7 +555,7 @@ const jauge = (e) => (e ? (e.k ? 'connu' : el('span', {}, el('span', { classe: '
 let relisteMots = null;
 const rangee = (w, etiquette) => el('button', { classe: 'mot', style: variables(PALETTES[w.th]), clic: () => ouvre(w) }, el('span', { style: { flex: '1' } }, el('strong', {}, w.mot), el('span', {}, w.def)), el('em', {}, etiquette));
 const enteteMots = (...reste) => el('div', { classe: 'entete' },
-  el('div', {}, el('h1', { classe: 'gros' }, 'Mes mots'), el('button', { classe: 'croix', 'aria-label': 'Réglages et progrès', clic: vueReglages }, icone('reglages'))),
+  el('div', {}, el('h1', { classe: 'gros' }, 'Mes mots'), el('button', { classe: 'vers-reglages', clic: vueReglages }, icone('reglages'), 'Réglages')),
   boutonsChoix([['liste', 'Ma liste'], ['histo', '7 derniers jours']], (v) => F.onglet === v, (v) => { F.onglet = v; vueMots(); }), reste);
 function nomDuJour(j) {
   const n = aujourdhui() - j;
@@ -653,16 +657,27 @@ const notifsPossibles = 'serviceWorker' in navigator && 'PushManager' in window 
 let clePublique = null, attente = 0;
 
 function creneaux({ nb, de, a }) {
-  /* Réparti sur la plage choisie, arrondi à la demi-heure. */
+  /* Anciennes sauvegardes seulement : heures réparties sur une plage, arrondies à la demi-heure. */
   const pas = (a - de) * 60 / nb;
   return [...new Set(Array.from({ length: nb }, (_, i) => Math.round((de * 60 + pas * (i + .5)) / 30) * 30))]
     .map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
 }
+function candidatsNotif() {
+  const { th } = S.notif, recus = new Set(histoRecent().filter((h) => h.o === 'notif').map((h) => h.m));
+  return {
+    miens: enCours().filter((w) => th === '' || w.th === th),
+    neufs: W.filter((w) => !etat(w) && !recus.has(w.mot) && S.regl.niv.includes(w.niv) && (th === '' ? S.regl.th.includes(w.th) : w.th === th))
+  };
+}
 async function prepareFile() {
-  /* Un mot à toi sur deux, un mot nouveau sur deux, pour deux semaines environ. */
+  /* Les prochains mots à recevoir, selon le choix fait dans les réglages. En mélange : un à toi, un nouveau. */
   if (!('caches' in window)) return;
-  const miens = melange(enCours()).sort((x, y) => etat(x).b - etat(y).b).slice(0, 30);
-  const neufs = melange(W.filter((w) => !etat(w) && S.regl.niv.includes(w.niv) && S.regl.th.includes(w.th))).slice(0, 60 - miens.length);
+  let { miens, neufs } = candidatsNotif();
+  if (S.notif.mots === 'miens' && miens.length) neufs = [];
+  if (S.notif.mots === 'neufs' && neufs.length) miens = [];
+  miens = melange(miens).sort((x, y) => etat(x).b - etat(y).b).slice(0, 30);
+  neufs = melange(neufs).slice(0, 60 - miens.length);
+  if (!miens.length && !neufs.length) neufs = melange(W).slice(0, 40);
   const mots = [];
   while (miens.length || neufs.length) { if (miens.length) mots.push(miens.shift()); if (neufs.length) mots.push(neufs.shift()); }
   const c = await caches.open(FILE_NOTIFS);
@@ -685,7 +700,7 @@ async function abonne() {
   clePublique ??= await (await appel('/cle')).text();
   let abo = await reg.pushManager.getSubscription();
   abo ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: enOctets(clePublique) });
-  await appel('/abonner', { endpoint: abo.endpoint, fuseau: Intl.DateTimeFormat().resolvedOptions().timeZone, heures: creneaux(S.notif) });
+  await appel('/abonner', { endpoint: abo.endpoint, fuseau: Intl.DateTimeFormat().resolvedOptions().timeZone, heures: S.notif.heures });
   return abo;
 }
 async function active() {
@@ -710,6 +725,8 @@ async function verifieNotifs() {
   await abonne(); /* remet l'abonnement en place si le téléphone l'a perdu */
   await prepareFile();
 }
+const nomHeure = (h) => h.replace(':00', '\u00a0h').replace(/:(\d+)/, '\u00a0h\u00a0$1').replace(/^0/, '');
+const MOTS_NOTIF = { mix: 'Un mélange', miens: 'Mes mots à apprendre', neufs: 'Des mots nouveaux' };
 function blocNotifs() {
   const bloc = el('div', { classe: 'bloc', id: 'bloc-notifs' });
   const message = el('p', { classe: 'message', role: 'status' });
@@ -720,31 +737,58 @@ function blocNotifs() {
       : !notifsPossibles ? 'Ce navigateur ne sait pas recevoir de notifications. Sur iPhone, il faut iOS 16.4 ou plus récent.'
         : Notification.permission === 'denied' && !N.actif ? "Les notifications sont bloquées pour Bagou. Réautorise-les dans les réglages du téléphone, rubrique Notifications." : '');
   const essaie = async (f, ok) => {
-    if (occupe) return;
+    if (occupe) return false;
     occupe = true; dessine(); message.textContent = 'Un instant…';
+    let bon = true;
     try { await f(); message.textContent = insecable(ok); }
-    catch (e) { message.textContent = e.message === 'refus' ? "Tu n'as pas donné l'autorisation, rien n'est activé." : e.message === 'pas prêt' ? "L'appli n'a pas fini de s'installer. Ferme-la, rouvre-la et réessaie." :"Le service ne répond pas. Vérifie ta connexion et réessaie."; }
+    catch (e) {
+      bon = false;
+      message.textContent = e.message === 'refus' ? "Tu n'as pas donné l'autorisation, rien n'est activé." : e.message === 'pas prêt' ? "L'appli n'a pas fini de s'installer. Ferme-la, rouvre-la et réessaie." : 'Le service ne répond pas. Vérifie ta connexion et réessaie.';
+    }
     occupe = false; dessine();
+    return bon;
   };
-  const regle = (f) => { f(); if (N.actif) essaie(abonne, 'Horaires mis à jour.'); else dessine(); };
-  const heure = (id, nom, options, val, change) => {
-    const s = el('select', { id, 'aria-label': nom, disabled: occupe }, options.map((h) => el('option', { value: h }, `${h} h`)));
-    s.value = val; s.addEventListener('change', () => { regle(() => change(+s.value)); garde(); });
-    return s;
+  /* Les heures sont connues du service : on le prévient, et on revient en arrière s'il ne répond pas. */
+  const changeHeures = async (heures) => {
+    if (occupe) return;
+    const avant = N.heures;
+    N.heures = heures.sort();
+    if (N.actif && !(await essaie(abonne, 'Heures mises à jour.'))) { N.heures = avant; dessine(); }
+    garde(); dessine();
   };
-  const suite = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  /* Le choix des mots, lui, reste sur le téléphone. */
+  const changeMots = (f) => { f(); garde(); message.textContent = N.actif ? "C'est noté pour les prochaines." : ''; dessine(); };
+  const combien = () => {
+    const { miens, neufs } = candidatsNotif();
+    if (N.mots !== 'neufs' && !miens.length && N.mots === 'miens') return "Tu n'as pas encore de mot à apprendre dans ce choix : en attendant, tu recevras des mots nouveaux.";
+    if (N.mots === 'neufs' && !neufs.length) return 'Tu as déjà tout vu dans ce choix : tu recevras des mots pris ailleurs.';
+    return '';
+  };
   const dessine = () => {
-    const non = pourquoiPas(), h = creneaux(N).map((x) => x.replace(':00', '\u00a0h').replace(':', '\u00a0h\u00a0'));
+    const non = pourquoiPas(), h = N.heures.map(nomHeure);
     bloc.replaceChildren(
       el('h2', {}, 'Des mots dans la journée'),
       el('button', { id: 'notifs', classe: 'interrupteur', role: 'switch', 'aria-checked': String(N.actif), disabled: occupe || (!!non && !N.actif), clic: () => (N.actif ? essaie(desactive, "C'est coupé, tu ne recevras plus rien.") : essaie(active, "C'est activé.")) },
         el('span', {}, 'Notifications'), el('i', { 'aria-hidden': 'true' })),
-      el('p', {}, non && !N.actif ? non : N.actif ? `Prochains mots chaque jour vers ${h.length > 1 ? h.slice(0, -1).join(', ') + ' et ' + h.at(-1) : h[0]}.` : 'Un mot arrive sur ton écran, avec sa définition et un exemple. Tu coupes quand tu veux.'));
+      el('p', {}, non && !N.actif ? non : N.actif ? `Chaque jour à ${h.length > 1 ? h.slice(0, -1).join(', ') + ' et ' + h.at(-1) : h[0]}.` : 'Un mot arrive sur ton écran, avec sa définition et un exemple. Tu coupes quand tu veux.'));
     if (non && !N.actif) return;
-    bloc.append(boutonsChoix([[1, '1 par jour'], [3, '3 par jour'], [5, '5 par jour']], (v) => N.nb === v, (v) => regle(() => { N.nb = v; })),
-      el('div', { classe: 'plage' }, 'Entre', heure('notif-de', 'Pas avant', suite(6, 14), N.de, (v) => { N.de = v; }), 'et', heure('notif-a', 'Pas après', suite(17, 23), N.a, (v) => { N.a = v; })),
+    const libres = Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, '0')}:${i % 2 ? '30' : '00'}`).filter((x) => !N.heures.includes(x));
+    const ajout = el('select', { id: 'notif-heure', classe: 'ajout-heure', 'aria-label': 'Ajouter une heure', disabled: occupe }, el('option', { value: '' }, '+ Ajouter'), libres.map((x) => el('option', { value: x }, nomHeure(x))));
+    ajout.addEventListener('change', () => { if (ajout.value) changeHeures([...N.heures, ajout.value]); });
+    const theme = el('select', { id: 'notif-theme', classe: 'choix-theme', 'aria-label': 'Thème des mots reçus' }, [['', 'Tous les thèmes'], ...THEMES.map((t, i) => [String(i), t])].map(([v, t]) => el('option', { value: v }, t)));
+    theme.value = String(N.th);
+    theme.addEventListener('change', () => changeMots(() => { N.th = theme.value === '' ? '' : +theme.value; }));
+    const info = combien();
+    bloc.append(
+      el('h3', {}, 'À quelle heure ?'),
+      el('div', { classe: 'choix heures' }, N.heures.map((x) => el('button', { 'aria-pressed': 'true', 'aria-label': `Retirer ${nomHeure(x)}`, disabled: occupe || N.heures.length < 2, clic: () => changeHeures(N.heures.filter((y) => y !== x)) }, nomHeure(x), N.heures.length > 1 && el('span', { 'aria-hidden': 'true' }, '×'))),
+        N.heures.length < 6 && ajout),
+      el('p', { classe: 'petit' }, N.heures.length > 1 ? "Touche une heure pour l'enlever. Six par jour au maximum." : 'Ajoute-en une autre pour pouvoir enlever celle-ci. Six par jour au maximum.'),
+      el('h3', {}, 'Quels mots ?'),
+      boutonsChoix(Object.entries(MOTS_NOTIF), (v) => N.mots === v, (v) => changeMots(() => { N.mots = v; })), theme,
+      info && el('p', { classe: 'petit' }, info) || '',
       N.actif && el('button', { classe: 'btn vide', disabled: occupe, clic: () => essaie(async () => {
-        const abo = await abonne(); await appel('/essai', { endpoint: abo.endpoint });
+        const abo = await abonne(); await prepareFile(); await appel('/essai', { endpoint: abo.endpoint });
       }, 'Essai envoyé, il arrive dans quelques secondes.') }, 'Envoyer un essai') || '', message);
   };
   dessine();
@@ -810,6 +854,19 @@ const demande = new URLSearchParams(location.search).get('mot');
 if (demande) { try { history.replaceState(null, '', location.pathname); } catch { /* sans importance */ } motDemande(demande); }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.top === window) {
+  /* Mises à jour : on regarde à chaque retour dans l'appli (une fois par quart d'heure au plus). La nouvelle version
+     s'affiche tout de suite si on vient d'ouvrir, sinon dès que l'appli passe en arrière-plan, jamais en plein quiz. */
+  const dejaInstallee = !!navigator.serviceWorker.controller, ouverte = Date.now();
+  let derniere = Date.now(), prete = false;
+  const tranquille = () => !onglets.hidden && fiche.hidden && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  const recharge = () => { if (prete && tranquille() && (document.hidden || Date.now() - ouverte < 8000)) { prete = false; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (dejaInstallee) { prete = true; recharge(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return recharge();
+    if (Date.now() - derniere < 9e5) return;
+    derniere = Date.now();
+    navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+  });
   navigator.serviceWorker.register('sw.js').then(verifieNotifs).catch(() => {});
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.mot) { motDemande(e.data.mot); recupereRecus().catch(() => {}); } });
 }
