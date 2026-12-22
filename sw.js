@@ -1,5 +1,5 @@
 /* Permet à Bagou de s'ouvrir sans réseau. VERSION est mise à jour par construire.py. */
-const VERSION = '10aff578b8';
+const VERSION = '32f8768316';
 const COQUE = `bagou-${VERSION}`;
 const POLICES = 'bagou-polices';
 const NOTIFS = 'bagou-notifs';
@@ -51,6 +51,11 @@ async function motSuivant() {
     const f = await r.json(), m = f.mots[f.i % f.mots.length];
     f.i = (f.i + 1) % f.mots.length;
     await c.put('file', new Response(JSON.stringify(f), { headers: { 'Content-Type': 'application/json' } }));
+    /* Noté pour l'historique de l'appli */
+    try {
+      const v = await c.match('recus'), recus = v ? await v.json() : [];
+      await c.put('recus', new Response(JSON.stringify([...recus, [m[0], Date.now()]].slice(-60)), { headers: { 'Content-Type': 'application/json' } }));
+    } catch { /* tant pis pour l'historique, la notification passe avant */ }
     return { mot: m[0], titre: m[0][0].toUpperCase() + m[0].slice(1), texte: `${m[1]}\n« ${m[2]} »` };
   } catch {
     return { mot: '', titre: 'Un mot t\'attend', texte: 'Ouvre Bagou pour le découvrir.' };

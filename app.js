@@ -30,7 +30,8 @@ const PAR_MOT = new Map(W.map((w) => [w.mot, w]));
 /* ---------- Petits outils ---------- */
 const $ = (id) => document.getElementById(id);
 const vue = $('vue'), fiche = $('fiche'), onglets = $('onglets');
-const aujourdhui = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+const jourDe = (t) => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
+const aujourdhui = () => jourDe(Date.now());
 const hasard = (t) => t[Math.floor(Math.random() * t.length)];
 const melange = (t) => { t = [...t]; for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; } return t; };
 const nu = (s) => s.toLowerCase().replaceAll('œ', 'oe').replaceAll('æ', 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -56,6 +57,7 @@ function insecable(s) { return s.replace(/ ([:;?!»%])/g, '\u00a0$1').replace(/�
 const DESSINS = {
   son: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11',
   croix: 'M6 6l12 12M18 6L6 18',
+  retour: 'M9 14L4 9l5-5M4 9h10a5.500 5.500 0 0 1 0 11h-4',
   reglages: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5'
 };
 function icone(nom) {
@@ -70,7 +72,7 @@ function couleurs(p) {
 }
 
 /* ---------- Mémoire ---------- */
-const neuf = () => ({ v: 1, pret: false, regl: { niv: [1, 2, 3], th: THEMES.map((_, i) => i), parJour: 5 }, mots: {}, jour: null, serie: { n: 0, j: 0 }, quiz: { dix: 0, chrono: 0, survie: 0 }, notif: { actif: false, nb: 3, de: 9, a: 21 } });
+const neuf = () => ({ v: 1, pret: false, regl: { niv: [1, 2, 3], th: THEMES.map((_, i) => i), parJour: 5 }, mots: {}, histo: [], jour: null, serie: { n: 0, j: 0 }, quiz: { dix: 0, chrono: 0, survie: 0 }, notif: { actif: false, nb: 3, de: 9, a: 21 } });
 function nettoie(x) {
   /* Remet d'aplomb une sauvegarde relue ou collée : on ne garde que ce qui a la bonne forme. */
   const s = neuf(), nb = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
@@ -93,6 +95,9 @@ function nettoie(x) {
   if (j && nb(j.j, 0, 1e6) && Array.isArray(j.appris)) {
     s.jour = { j: j.j, appris: j.appris.filter((m) => PAR_MOT.has(m)), cible: nb(j.cible, 1, 500) ? j.cible : 5, cur: PAR_MOT.has(j.cur) ? j.cur : null, defi: PAR_MOT.has(j.defi) ? j.defi : null, place: !!j.place };
   }
+  if (Array.isArray(x.histo)) {
+    s.histo = x.histo.filter((h) => h && PAR_MOT.has(h.m) && nb(h.t, 0, 1e14)).slice(-500).map((h) => ({ m: h.m, t: h.t, o: ['jour', 'notif'].includes(h.o) ? h.o : 'liste' }));
+  } else if (s.jour) s.histo = s.jour.appris.map((m, i) => ({ m, t: s.jour.j * 864e5 + 432e5 + i, o: 'jour' })); /* version d'avant l'historique */
   return s;
 }
 let S = neuf(), stockage = true;
@@ -112,8 +117,46 @@ function journee() {
   if (!S.jour || S.jour.j !== j) { S.jour = { j, appris: [], cible: S.regl.parJour, cur: null, defi: null, place: false }; garde(); }
   return S.jour;
 }
-function apprendre(w) { S.mots[w.mot] = { b: 0, d: aujourdhui(), p: 0 }; actif(); }
-function connu(w) { S.mots[w.mot] = { k: 1 }; }
+function apprendre(w, origine = 'liste') { S.mots[w.mot] = { b: 0, d: aujourdhui(), p: 0 }; note(w.mot, origine); actif(); }
+function connu(w, origine = 'liste') { S.mots[w.mot] = { k: 1 }; note(w.mot, origine); }
+function retire(w) {
+  delete S.mots[w.mot];
+  if (!S.jour) return;
+  S.jour.appris = S.jour.appris.filter((m) => m !== w.mot);
+  if (S.jour.defi === w.mot) { S.jour.defi = null; S.jour.place = false; }
+}
+
+/* ---------- Historique : les mots vus ces 7 derniers jours ---------- */
+const JOURS_HISTO = 7;
+function histoRecent() { const limite = aujourdhui() - JOURS_HISTO + 1; return S.histo.filter((h) => jourDe(h.t) >= limite); }
+function note(m, origine, t = Date.now()) {
+  S.histo = [...histoRecent().filter((h) => h.m !== m), { m, t, o: origine }].sort((a, b) => a.t - b.t);
+}
+function dernierGeste() {
+  /* Le dernier choix fait aujourd'hui sur une affiche, s'il n'a pas été révisé depuis : on peut revenir dessus. */
+  const j = aujourdhui(), h = S.histo.filter((x) => x.o === 'jour' && jourDe(x.t) === j && S.mots[x.m]).at(-1);
+  const e = h && S.mots[h.m];
+  return e && (e.k || (e.b === 0 && e.d === j && !e.p)) ? PAR_MOT.get(h.m) : null;
+}
+function reviens() {
+  const w = dernierGeste();
+  if (!w) return;
+  retire(w);
+  S.histo = S.histo.filter((h) => h.m !== w.mot);
+  journee().cur = w.mot; garde(); annonce(`Retour à ${w.mot}.`);
+  courante = 'jour'; vueJour();
+}
+async function recupereRecus() {
+  /* Les mots arrivés en notification sont notés par sw.js : on les range dans l'historique. */
+  if (!('caches' in window) || !S.pret) return;
+  const c = await caches.open(FILE_NOTIFS), r = await c.match('recus');
+  if (!r) return;
+  const recus = await r.json();
+  await c.delete('recus');
+  for (const [m, t] of recus) if (PAR_MOT.has(m) && t <= Date.now() && !S.histo.some((h) => h.m === m && jourDe(h.t) >= jourDe(t))) note(m, 'notif', t);
+  garde();
+  if (courante === 'mots' && F.onglet === 'histo' && relisteMots && $('liste')) relisteMots(true);
+}
 function pioche(eviter) {
   const libres = W.filter((w) => !etat(w) && S.regl.niv.includes(w.niv) && S.regl.th.includes(w.th));
   const varies = libres.filter((w) => w.th !== eviter);
@@ -180,9 +223,15 @@ function aLaTaille(p, max) {
   };
   return p;
 }
-function ajuste() { for (const e of document.querySelectorAll('.titre,.phrase')) if (e.ajuste) e.ajuste(); }
+/* Un titre est recalculé dès que sa place change. L'iPhone annonce par exemple la hauteur de l'encoche
+   juste après l'ouverture : sans ça, le titre garderait son ancienne taille et passerait sur le texte. */
+const veille = new ResizeObserver((liste) => { for (const x of liste) x.target.ajuste?.(); });
+function ajuste() {
+  veille.disconnect();
+  for (const e of document.querySelectorAll('.titre,.phrase')) if (e.ajuste) { e.ajuste(); veille.observe(e); }
+}
 
-function affiche(w, { droite, actions, info, entre }) {
+function affiche(w, { gauche, droite, actions, info, entre }) {
   const s = el('section', { classe: 'affiche' + (CLAIRS.has(w.th) ? ' clair' : '') + (entre ? ' entre' : ''), style: variables(PALETTES[w.th]) });
   let dos = false;
   const milieu = el('div', { style: { display: 'contents' } });
@@ -193,7 +242,7 @@ function affiche(w, { droite, actions, info, entre }) {
       : [titre(enLignes(w), w.mot, empreinte(w.mot)), el('p', { classe: 'def' }, w.def), bascule]));
   };
   dessine();
-  s.append(el('div', { classe: 'tete' }, el('span', {}, `${NATURES[w.nat]}, ${NIVEAUX[w.niv].toLowerCase()}`), droite || ''), milieu,
+  s.append(el('div', { classe: 'tete' }, gauche || '', el('span', { style: { 'margin-right': 'auto' } }, `${NATURES[w.nat]}, ${NIVEAUX[w.niv].toLowerCase()}`), droite || ''), milieu,
     ...(info ? [el('p', { classe: 'info' }, info)] : []), el('div', { classe: 'actions' }, actions));
   return s;
 }
@@ -257,13 +306,15 @@ function vueJour() {
   if (!w) return j.appris.length ? vueFin(true) : vueTermine();
   couleurs(PALETTES[w.th]);
   const suivant = () => { const n = pioche(w.th); j.cur = n ? n.mot : null; garde(); vueJour(); };
+  const avant = dernierGeste();
   montre(affiche(w, {
     entre: true,
+    gauche: avant && el('button', { classe: 'croix annule', 'aria-label': `Revenir au mot précédent, ${avant.mot}`, clic: reviens }, icone('retour')),
     droite: el('span', { classe: 'points', role: 'img', 'aria-label': `${j.appris.length} mots appris sur ${j.cible}` }, j.cible <= 10
       ? Array.from({ length: j.cible }, (_, i) => el('i', { classe: i < j.appris.length ? 'ok' : '' })) : `${j.appris.length} sur ${j.cible}`),
     actions: [
-      el('button', { classe: 'btn', clic: () => { apprendre(w); j.appris.push(w.mot); annonce(`${w.mot} ajouté à tes mots.`); suivant(); } }, 'À apprendre'),
-      el('button', { classe: 'btn vide', clic: () => { connu(w); suivant(); } }, 'Je connais'),
+      el('button', { classe: 'btn', clic: () => { apprendre(w, 'jour'); j.appris.push(w.mot); annonce(`${w.mot} ajouté à tes mots.`); suivant(); } }, 'À apprendre'),
+      el('button', { classe: 'btn vide', clic: () => { connu(w, 'jour'); suivant(); } }, 'Je connais'),
       boutonSon(w)
     ]
   }));
@@ -282,6 +333,7 @@ function vueFin(plusRien) {
     titre([[{ t: 'dans', c: 0 }], [{ t: 'la', c: 1 }], [{ t: 'poche', c: 0 }]], 'Dans la poche', 0),
     el('p', { classe: 'def', style: { 'margin-bottom': '12px' } }, `${pluriel(j.appris.length, 'nouveau mot', 'nouveaux mots')} aujourd'hui${n > 1 ? `, et ${n} jours d'affilée` : ''}.`),
     el('ul', { classe: 'liste-jour' }, j.appris.slice(-10).map((m) => el('li', {}, el('button', { clic: () => ouvre(PAR_MOT.get(m)) }, m)))),
+    dernierGeste() && el('button', { classe: 'lien', clic: reviens }, `Revenir au dernier mot`),
     el('div', { classe: 'defi' }, el('p', {}, `Ton défi : place « ${d.mot} » dans une conversation.`), bouton),
     el('div', { classe: 'actions' },
       reste > 0 && el('button', { classe: 'btn', clic: () => { courante = 'reviser'; session(aReviser()); } }, 'Les réviser'),
@@ -470,7 +522,7 @@ function resultatQuiz({ mots, jeu, justes, faits, total, rates }) {
   const uniques = [...new Set(rates)], nouveaux = uniques.filter((w) => !etat(w) || etat(w).k);
   const fin = { dix: 'sur ' + total, chrono: 'en 60 s', survie: justes > 1 ? 'bons' : 'bon' }[jeu.forme];
   const ajout = nouveaux.length > 0 && el('button', { classe: 'lien', clic: () => {
-    nouveaux.forEach(apprendre); garde(); majMenu();
+    nouveaux.forEach((w) => apprendre(w)); garde(); majMenu();
     ajout.disabled = true; ajout.textContent = 'Ajoutés, tu pourras les réviser.'; annonce('Mots ajoutés.');
   } }, nouveaux.length > 1 ? `Ajouter les ${nouveaux.length} mots ratés à mes mots` : 'Ajouter le mot raté à mes mots');
   montre(el('section', { classe: 'affiche entre', style: variables(p) },
@@ -488,7 +540,7 @@ function distance(a, b) {
 }
 
 /* ---------- Mes mots ---------- */
-const F = { texte: '', etat: 'miens', th: '', niv: '' };
+const F = { onglet: 'liste', texte: '', etat: 'miens', th: '', niv: '' };
 const ALPHA = [...W].sort((a, b) => serre(a.mot).localeCompare(serre(b.mot)));
 const ETATS = { miens: 'Mes mots', cours: 'En cours', acquis: 'Acquis', connus: 'Connus', neufs: 'Pas vus', tous: 'Tous' };
 const PASSE = {
@@ -497,16 +549,44 @@ const PASSE = {
 };
 const jauge = (e) => (e ? (e.k ? 'connu' : el('span', {}, el('span', { classe: 'jauge', role: 'img', 'aria-label': `étape ${e.b} sur 6` }, Array.from({ length: 6 }, (_, i) => el('i', { classe: i < e.b ? 'ok' : '' }))), e.b >= ACQUIS ? 'acquis' : '')) : '');
 let relisteMots = null;
+const rangee = (w, etiquette) => el('button', { classe: 'mot', style: variables(PALETTES[w.th]), clic: () => ouvre(w) }, el('span', { style: { flex: '1' } }, el('strong', {}, w.mot), el('span', {}, w.def)), el('em', {}, etiquette));
+const enteteMots = (...reste) => el('div', { classe: 'entete' },
+  el('div', {}, el('h1', { classe: 'gros' }, 'Mes mots'), el('button', { classe: 'croix', 'aria-label': 'Réglages et progrès', clic: vueReglages }, icone('reglages'))),
+  boutonsChoix([['liste', 'Ma liste'], ['histo', '7 derniers jours']], (v) => F.onglet === v, (v) => { F.onglet = v; vueMots(); }), reste);
+function nomDuJour(j) {
+  const n = aujourdhui() - j;
+  if (n === 0) return "Aujourd'hui";
+  if (n === 1) return 'Hier';
+  const t = new Date(j * 864e5).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return t[0].toUpperCase() + t.slice(1);
+}
+function vueHisto() {
+  const compte = el('p', { classe: 'compte', role: 'status' }), liste = el('div', { id: 'liste' }), defile = el('div', { classe: 'defile' }, liste);
+  relisteMots = (garderPlace) => {
+    const y = defile.scrollTop, vus = histoRecent().reverse(), blocs = [];
+    let jour = null;
+    for (const h of vus) {
+      const w = PAR_MOT.get(h.m), e = etat(w), j = jourDe(h.t);
+      if (j !== jour) { jour = j; blocs.push(el('h2', { classe: 'jour-histo' }, nomDuJour(j))); }
+      blocs.push(rangee(w, e ? (e.k ? 'connu' : e.b >= ACQUIS ? 'acquis' : 'à apprendre') : h.o === 'notif' ? 'reçu' : 'retiré'));
+    }
+    liste.replaceChildren(...(blocs.length ? blocs : [el('p', { classe: 'vide-liste' }, 'Les mots que tu verras resteront ici pendant 7 jours.')]));
+    compte.textContent = vus.length ? `${pluriel(vus.length, 'mot vu', 'mots vus')}. Touche un mot pour changer d'avis.` : '';
+    defile.scrollTop = garderPlace ? y : 0;
+  };
+  montre(el('section', { classe: 'page' }, enteteMots(compte), defile));
+  relisteMots();
+}
 function vueMots() {
   couleurs(['#ffffff', '#111111', '#111111', '#111111', '#ffffff']);
+  if (F.onglet === 'histo') return vueHisto();
   const compte = el('p', { classe: 'compte', role: 'status' }), liste = el('div', { id: 'liste' }), defile = el('div', { classe: 'defile' }, liste);
   const guet = new IntersectionObserver((x) => { if (x[0].isIntersecting) ajoute(); }, { root: defile, rootMargin: '600px' });
   const borne = el('div', { style: { height: '1px' } });
   let trouves = [], rendus = 0;
-  const rangee = (w) => el('button', { classe: 'mot', style: variables(PALETTES[w.th]), clic: () => ouvre(w) }, el('span', { style: { flex: '1' } }, el('strong', {}, w.mot), el('span', {}, w.def)), el('em', {}, jauge(etat(w))));
   const ajoute = () => {
     borne.remove();
-    liste.append(...trouves.slice(rendus, rendus + 60).map(rangee));
+    liste.append(...trouves.slice(rendus, rendus + 60).map((w) => rangee(w, jauge(etat(w)))));
     rendus += 60;
     if (rendus < trouves.length) { liste.append(borne); guet.observe(borne); }
   };
@@ -529,9 +609,7 @@ function vueMots() {
   champ.value = F.texte;
   champ.addEventListener('input', () => { F.texte = champ.value; relisteMots(); });
   montre(el('section', { classe: 'page' },
-    el('div', { classe: 'entete' },
-      el('div', {}, el('h1', { classe: 'gros' }, 'Mes mots'), el('button', { classe: 'croix', 'aria-label': 'Réglages et progrès', clic: vueReglages }, icone('reglages'))),
-      champ,
+    enteteMots(champ,
       el('div', { classe: 'filtres' },
         menu('f-etat', 'Afficher', Object.entries(ETATS), F.etat, (v) => { F.etat = v; }),
         menu('f-theme', 'Thème', [['', 'Thèmes'], ...THEMES.map((t, i) => [String(i), t])], F.th, (v) => { F.th = v; }),
@@ -541,14 +619,14 @@ function vueMots() {
 }
 
 /* ---------- Fiche d'un mot, ouverte par-dessus ---------- */
-let avantFiche = null;
+let avantFiche = null, ficheChangee = false;
 function ouvre(w) {
   if (fiche.hidden) avantFiche = { p: ['--fond', '--a', '--b', '--texte', '--surbtn'].map((k) => document.documentElement.style.getPropertyValue(k)), foyer: document.activeElement };
-  const e = etat(w), change = (f, dit) => () => { f(); garde(); annonce(dit); majMenu(); ouvre(w); if (courante === 'mots' && relisteMots) relisteMots(true); };
+  const e = etat(w), change = (f, dit) => () => { f(); ficheChangee = true; garde(); annonce(dit); majMenu(); ouvre(w); if (courante === 'mots' && relisteMots) relisteMots(true); };
   const versApprendre = el('button', { classe: 'btn', clic: change(() => apprendre(w), 'Ajouté à tes mots.') }, 'À apprendre');
   const actions = !e ? [versApprendre, el('button', { classe: 'btn vide', clic: change(() => connu(w), 'Noté comme connu.') }, 'Je connais')]
-    : e.k ? [versApprendre, el('button', { classe: 'btn vide', clic: change(() => { delete S.mots[w.mot]; }, 'Remis dans la pioche.') }, 'Remettre')]
-      : [el('button', { classe: 'btn', clic: change(() => { e.p = (e.p || 0) + 1; }, 'Bien joué !') }, "Je l'ai placé !"), el('button', { classe: 'btn vide', clic: change(() => { delete S.mots[w.mot]; }, 'Retiré de tes mots.') }, 'Retirer')];
+    : e.k ? [versApprendre, el('button', { classe: 'btn vide', clic: change(() => retire(w), 'Remis dans la pioche.') }, 'Remettre')]
+      : [el('button', { classe: 'btn', clic: change(() => { e.p = (e.p || 0) + 1; }, 'Bien joué !') }, "Je l'ai placé !"), el('button', { classe: 'btn vide', clic: change(() => retire(w), 'Retiré de tes mots.') }, 'Retirer')];
   const info = e && !e.k ? `Prochaine révision ${quand(e.d)}.${e.p ? ` Placé ${e.p} fois en vrai.` : ''}` : e ? 'Tu connaissais déjà ce mot.' : `Thème : ${THEMES[w.th]}.`;
   const fermer = el('button', { classe: 'croix', 'aria-label': 'Fermer', clic: () => { fermeFiche(); } }, icone('croix'));
   const nouvelle = fiche.hidden;
@@ -562,6 +640,7 @@ function fermeFiche() {
   if (fiche.hidden) return;
   fiche.hidden = true; fiche.replaceChildren();
   if (avantFiche) { couleurs(avantFiche.p); if (avantFiche.foyer?.isConnected) avantFiche.foyer.focus({ preventScroll: true }); avantFiche = null; }
+  if (ficheChangee) { ficheChangee = false; if (courante === 'jour' && S.pret) vueJour(); }
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape') fermeFiche(); });
 
@@ -718,21 +797,20 @@ function vueReglages() {
 }
 
 /* ---------- Démarrage ---------- */
-let largeur = 0, hauteur = 0;
-const surveille = new ResizeObserver(() => { if (vue.clientWidth !== largeur || vue.clientHeight !== hauteur) { largeur = vue.clientWidth; hauteur = vue.clientHeight; ajuste(); } });
-surveille.observe(vue);
 document.fonts?.addEventListener?.('loadingdone', ajuste);
 document.fonts?.ready.then(ajuste);
 /* Appli rouverte le lendemain sans avoir été fermée : on passe au nouveau jour. */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) recupereRecus().catch(() => {}); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.pret && S.jour && S.jour.j !== aujourdhui() && !onglets.hidden) va(courante); });
 /* Ouverture depuis une notification : on affiche directement le mot. */
 function motDemande(m) { const w = PAR_MOT.get(m); if (w && S.pret) { fermeFiche(); ouvre(w); } }
 if (S.pret) va('jour'); else vueAccueil();
+recupereRecus().catch(() => {});
 const demande = new URLSearchParams(location.search).get('mot');
 if (demande) { try { history.replaceState(null, '', location.pathname); } catch { /* sans importance */ } motDemande(demande); }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && window.top === window) {
   navigator.serviceWorker.register('sw.js').then(verifieNotifs).catch(() => {});
-  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.mot) motDemande(e.data.mot); });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.mot) { motDemande(e.data.mot); recupereRecus().catch(() => {}); } });
 }
 }

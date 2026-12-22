@@ -25,20 +25,21 @@ h1,h2,p,ul{margin:0;padding:0}
 #pastille{display:inline-block;margin-left:6px;min-width:22px;padding:1px 6px;border-radius:11px;background:var(--a);color:var(--fond);font-size:13px;text-align:center;text-decoration:none}
 
 /* Affiche d'un mot */
-.affiche{flex:1;min-height:0;display:flex;flex-direction:column;padding:calc(var(--haut) + 14px) 22px 8px;background:var(--fond);color:var(--texte);position:relative}
+.affiche{flex:1;min-height:0;display:flex;flex-direction:column;padding:calc(var(--haut) + 14px) 22px 8px;background:var(--fond);color:var(--texte);position:relative;overflow-y:auto;overscroll-behavior:contain}
 .affiche.clair::before,.page::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--haut);background:var(--a)}
 .tete{flex:none;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px;font-size:15px;font-weight:600;color:var(--a)}
-.points{display:flex;gap:5px}
-.points i{width:20px;height:6px;border-radius:3px;background:currentColor;opacity:.32}
+.tete>span{white-space:nowrap}
+.points{display:flex;gap:4px;flex:0 1 auto}
+.points i{flex:0 1 20px;height:6px;border-radius:3px;background:currentColor;opacity:.32}
 .points i.ok{opacity:1}
-.titre{flex:1;min-height:0;position:relative;margin:8px 0 12px;overflow:visible}
+.titre{flex:1 0 96px;position:relative;margin:8px 0 12px;overflow:visible}
 .titre h1{position:absolute;inset:0;font:400 100px/1 var(--titre);text-transform:uppercase;display:flex;flex-direction:column;justify-content:center;white-space:pre}
 .titre.haut h1{justify-content:flex-start}
 .ligne{display:block;align-self:flex-start;line-height:.98}
 .ligne.acc{padding-top:.17em}
 .c0{color:var(--a)}.c1{color:var(--b)}
 .def{flex:none;font-size:19px;line-height:1.35;font-weight:600}
-.phrase{flex:1;min-height:0;font:400 46px/1.27 var(--titre);display:flex;align-items:center;margin:8px 0 12px;overflow:hidden}
+.phrase{flex:1 0 130px;font:400 46px/1.27 var(--titre);display:flex;align-items:center;margin:8px 0 12px;overflow:hidden}
 /* Le fond ne couvre que la hauteur des lettres, pour ne pas mordre sur les lignes voisines. */
 .phrase mark{background:linear-gradient(var(--a),var(--a)) 0 56%/100% 74% no-repeat;color:var(--fond);padding:0 .16em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .lien{flex:none;align-self:flex-start;min-height:44px;font-weight:700;font-size:16px;color:var(--a);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
@@ -57,7 +58,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 /* Quiz */
 .quiz{--fond:#ff6a3d;--a:#2a0b1c;--texte:#2a0b1c;flex:1;min-height:0;display:flex;flex-direction:column;background:var(--fond);color:var(--texte);position:relative;overflow-y:auto}
 .quiz::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--haut);background:var(--a)}
-.enonce{flex:1;min-height:170px;display:flex;flex-direction:column;padding:calc(var(--haut) + 8px) 22px 14px}
+.enonce{flex:1 0 auto;display:flex;flex-direction:column;padding:calc(var(--haut) + 8px) 22px 14px}
 .quiz .phrase{align-items:flex-start;margin:12px 0 8px}
 .quiz .phrase mark{background:var(--a);color:var(--fond)}
 .retour{flex:none;min-height:44px;font-weight:600;font-size:16px;line-height:1.35}
@@ -77,6 +78,10 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .ecrire input{flex:1;height:60px;border:0;border-bottom:4px solid var(--a);border-radius:0;background:none;font:400 34px/1 var(--titre);padding:0;outline-offset:6px;-webkit-appearance:none;appearance:none}
 .ecrire input::placeholder{color:#2a0b1c;opacity:.45}
 .ecrire .btn{flex:none;color:#ff6a3d;padding:0 20px}
+.annule{margin:-6px -4px -6px -12px!important}
+.jour-histo{padding:16px 22px 8px;font:400 22px/1.2 var(--titre)}
+.entete>.choix{justify-content:flex-start;margin-top:4px}
+.entete>.choix button{min-height:44px}
 .croix{width:44px;height:44px;margin:0 -12px 0 0;display:grid;place-items:center;color:inherit;flex:none}
 
 /* Pages de texte : mes mots, réglages, accueil */
@@ -130,14 +135,14 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 /* Accueil */
 .accueil{--choix:var(--a)}
 .accueil .defile{display:flex;flex-direction:column}
-.accueil .titre{min-height:190px}
+.accueil .titre{min-height:120px}
+.accueil>*{flex-shrink:0}
 .accueil .texte{font-size:18px;font-weight:600;line-height:1.35;margin-bottom:14px}
 .accueil h2{font-size:16px;font-weight:700;margin:6px 0 8px;color:var(--a)}
 .accueil .choix{margin-bottom:10px;--plein:var(--a);--surplein:var(--surbtn);color:var(--a)}
 /* Réponse écrite : tout reste en haut, au-dessus du clavier du téléphone. */
 .quiz .phrase.courte{flex:none}
 .indice{flex:none;font-weight:600;font-size:16px}
-.reglage-quiz{overflow-y:auto}
 .reglage-quiz .titre{min-height:104px;flex-shrink:0}
 .reglage-quiz .choix button{padding:0 11px}
 .liste-theme{flex:none;width:100%;height:46px;border:0;border-radius:23px;padding:0 18px;margin-bottom:10px;background:var(--a);color:var(--surbtn);font-size:16px;font-weight:700;-webkit-appearance:none;appearance:none}
