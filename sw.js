@@ -1,9 +1,9 @@
 /* Permet à Bagou de s'ouvrir sans réseau. VERSION est mise à jour par construire.py. */
-const VERSION = 'd414b74671';
+const VERSION = 'afb8f572d6';
 const COQUE = `bagou-${VERSION}`;
 const POLICES = 'bagou-polices';
 const NOTIFS = 'bagou-notifs';
-const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'mots.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
+const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'intro.js', 'config.js', 'mots.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 const FEUILLE = 'https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Sans:wght@500;600;700&display=swap';
 
 self.addEventListener('install', (e) => {
