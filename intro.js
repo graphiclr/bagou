@@ -3,7 +3,7 @@
    Pour la retirer : enlever ce fichier, sa ligne dans index.html et son nom dans sw.js, puis lancer construire.py. */
 {
 const NOM = atob('RmFiaWFu'), SYLLABES = [atob('RmE='), atob('Ymlhbg==')];
-const VU = 'bagou.intro', APERCU = typeof INTRO_APERCU !== 'undefined' && INTRO_APERCU;
+const VU = 'bagou.intro.2', APERCU = typeof INTRO_APERCU !== 'undefined' && INTRO_APERCU;
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installee = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 let dejaVue = false;
