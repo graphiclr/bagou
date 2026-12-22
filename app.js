@@ -601,7 +601,8 @@ async function appel(chemin, corps) {
 }
 const enOctets = (s) => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 async function abonne() {
-  const reg = await navigator.serviceWorker.ready;
+  /* « ready » attend sans fin si le navigateur refuse sw.js : on abandonne au bout de 10 secondes. */
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, non) => setTimeout(() => non(new Error('pas prêt')), 10000))]);
   clePublique ??= await (await appel('/cle')).text();
   let abo = await reg.pushManager.getSubscription();
   abo ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: enOctets(clePublique) });
@@ -643,7 +644,7 @@ function blocNotifs() {
     if (occupe) return;
     occupe = true; dessine(); message.textContent = 'Un instant…';
     try { await f(); message.textContent = insecable(ok); }
-    catch (e) { message.textContent = e.message === 'refus' ? "Tu n'as pas donné l'autorisation, rien n'est activé." : "Le service ne répond pas. Vérifie ta connexion et réessaie."; }
+    catch (e) { message.textContent = e.message === 'refus' ? "Tu n'as pas donné l'autorisation, rien n'est activé." : e.message === 'pas prêt' ? "L'appli n'a pas fini de s'installer. Ferme-la, rouvre-la et réessaie." :"Le service ne répond pas. Vérifie ta connexion et réessaie."; }
     occupe = false; dessine();
   };
   const regle = (f) => { f(); if (N.actif) essaie(abonne, 'Horaires mis à jour.'); else dessine(); };
