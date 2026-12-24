@@ -72,14 +72,14 @@ function couleurs(p) {
 }
 
 /* ---------- Mémoire ---------- */
-const neuf = () => ({ v: 1, pret: false, regl: { niv: [1, 2, 3], th: THEMES.map((_, i) => i), parJour: 5 }, mots: {}, histo: [], jour: null, serie: { n: 0, j: 0 }, quiz: { dix: 0, chrono: 0, survie: 0 }, notif: { actif: false, heures: ['11:00', '15:00', '19:00'], mots: 'mix', th: '' } });
+const neuf = () => ({ v: 1, pret: false, regl: { tri: 1, niv: [2, 3], th: THEMES.map((_, i) => i), parJour: 5 }, mots: {}, histo: [], jour: null, serie: { n: 0, j: 0 }, quiz: { dix: 0, chrono: 0, survie: 0 }, notif: { actif: false, heures: ['11:00', '15:00', '19:00'], mots: 'mix', th: '' } });
 function nettoie(x) {
   /* Remet d'aplomb une sauvegarde relue ou collée : on ne garde que ce qui a la bonne forme. */
   const s = neuf(), nb = (v, min, max) => Number.isFinite(v) && v >= min && v <= max;
   if (!x || x.v !== 1 || typeof x.mots !== 'object' || !x.mots) return null;
   s.pret = !!x.pret;
   const r = x.regl || {};
-  if (Array.isArray(r.niv)) { const n = r.niv.filter((k) => NIVEAUX[k]); if (n.length) s.regl.niv = n; }
+  if (Array.isArray(r.niv)) { const n = r.niv.filter((k) => NIVEAUX[k]); if (n.length) s.regl.niv = !r.tri && n.length === 3 ? [2, 3] : n; } /* sans « tri » : ancien réglage d'office, trop facile */
   if (Array.isArray(r.th)) { const t = r.th.filter((k) => Number.isInteger(k) && THEMES[k]); if (t.length) s.regl.th = t; }
   if ([3, 5, 10].includes(r.parJour)) s.regl.parJour = r.parJour;
   for (const [m, e] of Object.entries(x.mots)) {
@@ -161,10 +161,23 @@ async function recupereRecus() {
   garde();
   if (courante === 'mots' && F.onglet === 'histo' && relisteMots && $('liste')) relisteMots(true);
 }
+/* Plus on répond « Je connais » à un niveau, moins il revient ; plus on y apprend de mots, plus il revient. */
+const DEPART = { 1: .25, 2: .5, 3: .7 };
+function interets() {
+  const vus = { 1: 0, 2: 0, 3: 0 }, appris = { 1: 0, 2: 0, 3: 0 };
+  for (const [m, e] of Object.entries(S.mots)) { const { niv } = PAR_MOT.get(m); vus[niv]++; if (!e.k) appris[niv]++; }
+  return Object.fromEntries([1, 2, 3].map((n) => [n, ((appris[n] + DEPART[n] * 6) / (vus[n] + 6)) ** 2]));
+}
+function tire(liste, poids = interets()) {
+  const niv = [1, 2, 3].filter((n) => liste.some((w) => w.niv === n));
+  let r = Math.random() * niv.reduce((t, n) => t + poids[n], 0);
+  const n = niv.find((x) => (r -= poids[x]) <= 0) || niv.at(-1);
+  return hasard(liste.filter((w) => w.niv === n));
+}
 function pioche(eviter) {
   const libres = W.filter((w) => !etat(w) && S.regl.niv.includes(w.niv) && S.regl.th.includes(w.th));
   const varies = libres.filter((w) => w.th !== eviter);
-  return libres.length ? hasard(varies.length ? varies : libres) : null;
+  return libres.length ? tire(varies.length ? varies : libres) : null;
 }
 const quand = (d) => { const n = d - aujourdhui(); return n <= 0 ? "aujourd'hui" : n === 1 ? 'demain' : `dans ${n} jours`; };
 
@@ -180,12 +193,12 @@ function dire(texte) {
 }
 const boutonSon = (w) => ('speechSynthesis' in window) && el('button', { classe: 'btn vide rond', 'aria-label': `Écouter « ${w.mot} »`, clic: () => dire(w.mot) }, icone('son'));
 
-/* ---------- L'affiche : le mot en syllabes géantes ---------- */
+/* ---------- L'affiche : le mot en lettres géantes ---------- */
 function enLignes(w, max = 4) {
-  /* Une syllabe par ligne, une couleur sur deux. Au-delà de max lignes, on regroupe les plus courtes. */
-  const parMots = w.nat === 'loc' && w.mot.split(' ').every((m) => m.length <= 8);
-  const morceaux = parMots ? w.mot.split(' ').map((m, i) => (i ? ' ' : '') + m) : w.syl;
-  const lignes = morceaux.map((t, i) => [{ t, c: i % 2 }]);
+  /* Un mot n'est jamais coupé : il tient en entier sur sa ligne, une couleur par syllabe pour aider à le dire.
+     Une expression passe à la ligne entre ses mots ; au-delà de max lignes, on regroupe les plus courtes. */
+  if (!w.mot.includes(' ')) return [w.syl.map((t, i) => ({ t, c: i % 2 }))];
+  const lignes = w.mot.split(' ').map((m, i) => [{ t: (i ? ' ' : '') + m, c: i % 2 }]);
   const taille = (l) => l.reduce((n, x) => n + x.t.length, 0);
   while (lignes.length > max) {
     let k = 0;
@@ -207,8 +220,8 @@ function titre(lignes, nom, graine) {
     const hauteur = spans.reduce((n, s) => n + s.offsetHeight, 0);
     const taille = Math.min(L / Math.max(...largeurs), H / hauteur, 2.5) * 100;
     h1.style.fontSize = taille + 'px';
-    /* Mot court : on étire les lettres en hauteur pour remplir l'affiche. */
-    h1.style.transform = `scaleY(${Math.max(1, Math.min(2.1, H / (hauteur * taille / 100)))})`;
+    /* On étire les lettres en hauteur pour remplir l'affiche, davantage quand le mot est seul sur sa ligne. */
+    h1.style.transform = `scaleY(${Math.max(1, Math.min(spans.length > 1 ? 2.1 : 3, H / (hauteur * taille / 100)))})`;
     const place = PLACEMENTS[graine % PLACEMENTS.length];
     spans.forEach((s, i) => { s.style.marginLeft = Math.max(0, L - largeurs[i] * taille / 100) * place[spans.length === 1 ? 0 : i % 4] + 'px'; });
   };
@@ -289,7 +302,7 @@ const choixRythme = () => boutonsChoix([[3, '3 mots'], [5, '5 mots'], [10, '10 m
 function vueAccueil() {
   couleurs(PALETTES[0]);
   montre(el('section', { classe: 'affiche accueil entre' },
-    titre([[{ t: 'ba', c: 0 }], [{ t: 'gou', c: 1 }]], 'Bagou', 4),
+    titre([[{ t: 'ba', c: 0 }, { t: 'gou', c: 1 }]], 'Bagou', 4),
     el('p', { classe: 'texte' }, `Le bagou, c'est l'aisance pour parler. Quelques mots par jour, choisis parmi ${W.length}, et tu les ressors au bon moment.`),
     el('h2', {}, 'Quels mots ?'), choixNiveaux(),
     el('h2', {}, 'Combien par jour ?'), choixRythme(),
@@ -679,7 +692,9 @@ async function prepareFile() {
   if (S.notif.mots === 'miens' && miens.length) neufs = [];
   if (S.notif.mots === 'neufs' && neufs.length) miens = [];
   miens = melange(miens).sort((x, y) => etat(x).b - etat(y).b).slice(0, 30);
-  neufs = melange(neufs).slice(0, 60 - miens.length);
+  const reste = new Set(neufs), poids = interets();
+  neufs = [];
+  while (reste.size && neufs.length < 60 - miens.length) { const w = tire([...reste], poids); reste.delete(w); neufs.push(w); }
   if (!miens.length && !neufs.length) neufs = melange(W).slice(0, 40);
   const mots = [];
   while (miens.length || neufs.length) { if (miens.length) mots.push(miens.shift()); if (neufs.length) mots.push(neufs.shift()); }

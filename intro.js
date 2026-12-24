@@ -2,8 +2,8 @@
 /* Intro personnalisée, montrée une seule fois par téléphone.
    Pour la retirer : enlever ce fichier, sa ligne dans index.html et son nom dans sw.js, puis lancer construire.py. */
 {
-const NOM = atob('RmFiaWFu'), SYLLABES = [atob('RmE='), atob('Ymlhbg==')];
-const VU = 'bagou.intro.2', APERCU = typeof INTRO_APERCU !== 'undefined' && INTRO_APERCU;
+const NOM = atob('RmFiaWFu');
+const VU = 'bagou.intro.3', APERCU = typeof INTRO_APERCU !== 'undefined' && INTRO_APERCU;
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installee = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 let dejaVue = false;
@@ -39,7 +39,8 @@ const STYLE = `
 #intro .vieux::after{content:'';position:absolute;left:-4px;right:-4px;top:54%;height:7px;border-radius:4px;background:var(--b);transform-origin:left}
 /* scène des cartes */
 #intro .paquet{flex:1.15 1 0;min-height:190px;position:relative;align-self:stretch}
-#intro .carte{position:absolute;inset:0 14% 0 14%;border-radius:22px;background:var(--cf);color:var(--ca);padding:16px;display:flex;flex-direction:column;justify-content:space-between;font:400 54px/1 var(--titre);text-transform:uppercase;box-shadow:0 10px 0 rgba(0,0,0,.14)}
+#intro .carte{position:absolute;inset:0 14% 0 14%;border-radius:22px;background:var(--cf);color:var(--ca);padding:16px;display:flex;flex-direction:column;justify-content:space-between;font:400 42px/1.1 var(--titre);text-transform:uppercase;box-shadow:0 10px 0 rgba(0,0,0,.14)}
+#intro .carte>div{transform:scaleY(1.7);transform-origin:top}
 #intro .carte em{align-self:flex-start;font:700 14px/1 var(--corps);text-transform:none;background:var(--ca);color:var(--cf);border-radius:17px;padding:10px 14px}
 #intro .doigt{position:absolute;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.55);border:3px solid #111;z-index:1}
 /* scène du quiz */
@@ -102,6 +103,7 @@ function geant(lignes, { mvt = 'tombe', debut = .15, pas = .16, place = [0, 1, .
     const s = [...t.children], larg = s.map((x) => { x.style.marginLeft = 0; return x.offsetWidth; }), haut = s.reduce((n, x) => n + x.offsetHeight, 0);
     const f = Math.min(L / Math.max(...larg), H / haut, 2.4);
     t.style.fontSize = f * 100 + 'px';
+    t.style.transform = `scaleY(${Math.max(1, Math.min(lignes.length > 1 ? 1.8 : 3, H / (haut * f)))})`;
     s.forEach((x, i) => { x.style.marginLeft = Math.max(0, L - larg[i] * f) * place[i % place.length] + 'px'; });
   };
   return b;
@@ -119,19 +121,19 @@ const SCENES = [
     h('div', { c: 'choix-i monte', s: q(1.2) }, h('button', { clic: () => va(1) }, "Oui, c'est moi"), h('button', { c: 'vide', clic: finit }, 'Non'))
   ] },
   { p: ['#c9164f', '#ffe14d', '#ffffff', '#ffffff'], d: 8, tete: 'Nom propre, très courant', fait: () => [
-    geant(SYLLABES, { pas: .28 }),
+    geant([NOM]),
     dit('Être humain sur le point de parler beaucoup mieux que ses potes.', 1.1),
     dit(`«${nb}${NOM} a sorti “nonobstant” à table. Un long silence a suivi.${nb}»`, 2.9)
   ] },
   { p: ['#ffc928', '#1b1035', '#b80f45', '#1b1035'], d: 7.5, tete: 'Avant, après', fait: () => [
     h('p', { c: 'vieux monte', s: q(.2) }, "C'est un truc de ouf."),
-    geant(['é', 'pous', 'tou', 'flant'], { mvt: 'tampon', debut: 2, pas: .17, place: [0, .35, .7, 1] }),
+    geant(['époustouflant'], { mvt: 'tampon', debut: 2 }),
     dit("Voilà l'idée. Un mot à la fois, et sans devenir insupportable.", 3.2)
   ] },
   { p: ['#ffb3d1', '#1737e6', '#a80f3b', '#1b1035'], d: 9, tete: 'Le principe', fait: () => [
     geant(['chaque', 'jour'], { place: [0, 1] }),
     h('div', { c: 'paquet monte', s: q(.5) },
-      carte(['fla', 'gor', 'neur'], '#0f6e44', '#ffd84a', '', 0), carte(['bre', 'douille'], '#5320ab', '#d3f55a', 'part', 4.1), carte(['fur', 'tif'], '#1737e6', '#ffd0e0', 'part', 2.3),
+      carte(['flagorneur'], '#0f6e44', '#ffd84a', '', 0), carte(['bredouille'], '#5320ab', '#d3f55a', 'part', 4.1), carte(['furtif'], '#1737e6', '#ffd0e0', 'part', 2.3),
       h('i', { c: 'doigt tape', s: { left: '24%', bottom: '10px', ...q(1.8) } }), h('i', { c: 'doigt tape', s: { left: '24%', bottom: '10px', ...q(3.6) } })),
     dit(`Tu apprends le mot, ou tu le connais déjà. Mal cliqué${nb}? La flèche en haut te ramène en arrière.`, 1)
   ] },
@@ -149,7 +151,7 @@ const SCENES = [
   ] },
   { p: ['#c9f24e', '#1b1035', '#5f1cc0', '#1b1035'], tete: 'Cadeau de ton poteau', fait: () => [
     h('div', { c: 'pluie', 'aria-hidden': 'true' }, [...'ÉÇÀÛŒÊÙÎÉÇÔÈ'].map((l, i) => h('span', { s: { left: (i * 29 + 5) % 92 + '%', '--v': 3.4 + (i * 7 % 5) * .55 + 's', '--q': -(i * .83 % 4) + 's' } }, l))),
-    geant(['à toi,', ...SYLLABES], { place: [0, .25, 1] }),
+    geant(['à toi,', NOM], { place: [0, 1] }),
     dit(`Premier défi${nb}: place «${nb}nonobstant${nb}» dans une conversation aujourd'hui. Bon courage.`, 1),
     h('div', { c: 'choix-i monte', s: q(1.4) }, h('button', { clic: finit }, "J'y vais, nonobstant la flemme"), h('button', { c: 'vide', clic: () => va(1) }, 'Revoir'))
   ] }
